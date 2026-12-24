@@ -448,7 +448,7 @@ nav.tools svg { width: 20px; height: 20px; }
    Almacén en el dispositivo (IndexedDB) y sustituto local de window.claude: notas y trazos funcionan sin Claude.
    Regla: aquí no se borra nunca un plano ni una versión. Lo que ya no sirve pasa a OLD. */
 (() => {
-  const VERSION = "00ddb2f732";
+  const VERSION = "738cfa54fc";
   let dbp = null;
   const open = () => dbp || (dbp = new Promise((ok, ko) => {
     const r = indexedDB.open("gpa-cad", 1);
@@ -3915,7 +3915,7 @@ endstream
 0000000000 65535 f 
 `+m.map(M=>String(M).padStart(10,"0")+` 00000 n 
 `).join("")),E(`trailer
-<< /Size `+(a.length+1)+" /Root "+n+` 0 R /Info << /Producer (GPA CAD) /Creator (GPA CAD - Gaetti Padrell Arquitectes) >> >>
+<< /Size `+(a.length+1)+" /Root "+n+` 0 R /Info << /Producer (GPA CAD) /Creator (GPA CAD) >> >>
 startxref
 `+b+`
 %%EOF
