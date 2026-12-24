@@ -56,6 +56,11 @@ body.solo #gw-sal { display: flex; }
   header.top .lyc { order: 6; }
   nav.tools { --cols: 1; }
 }
+#gpa-tip { display: none; }
+#gw-rot { position: fixed; z-index: 95; max-width: min(300px, calc(100vw - 12px)); padding: 7px 11px; border-radius: 8px; background: rgba(20,24,29,.95); color: #fff; font: 500 15px/1.3 var(--ui); text-align: center; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
+#gw-rot[hidden] { display: none; }
+#gw-rot small { display: block; font: 400 13px/1.35 var(--ui); color: #c3cad2; }
+nav.tools button, header.top button, footer.bottom button, #fbar button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 /* Archivos */
 #garch *, #gdlg *, .gw-pop * { box-sizing: border-box; }
 #garch { position: fixed; inset: 0; z-index: 75; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 400 16px var(--ui);

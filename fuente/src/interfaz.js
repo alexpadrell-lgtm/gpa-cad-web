@@ -82,6 +82,75 @@
   const ai = $("#ai-fab"); if (ai) ai.style.display = "none";   // el asistente necesita Claude
   iconos(get("gpa-iconos", "normal")); paleta();
 
+  /* Toque con dos dedos: deshacer. Con tres: rehacer.
+     Solo cuenta si todos los dedos bajan y suben casi a la vez y sin moverse; si no, es zoom o desplazamiento.
+     Con el lápiz apoyado o recién levantado no se atiende, para que la mano no deshaga nada. */
+  const stg = $("#stage"), dedos = new Map(); let gt = null, lapiz = 0;
+  const vis = () => { const v = API.view(); return v && { ...v }; };
+  function bajar(e) {
+    if (e.pointerType === "pen") { lapiz = Infinity; gt = null; return; }
+    if (e.pointerType !== "touch" || !stg.contains(e.target)) return;
+    const t = performance.now();
+    if (!dedos.size) gt = { t, max: 0, ok: t - lapiz > 500 && S.doc && /^(cv|ov|stage)$/.test(e.target.id), v: S.doc && vis() };
+    dedos.set(e.pointerId, [e.clientX, e.clientY]);
+    if (gt) { gt.max = Math.max(gt.max, dedos.size); if (t - gt.t > 220 || !/^(cv|ov|stage)$/.test(e.target.id)) gt.ok = false; }
+  }
+  function mover(e) { const d = dedos.get(e.pointerId); if (d && gt && Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 14) gt.ok = false; }
+  function subir(e) {
+    if (e.pointerType === "pen") { lapiz = performance.now(); return; }
+    if (!dedos.delete(e.pointerId)) return;
+    if (e.type === "pointercancel" && gt) gt.ok = false;
+    if (dedos.size) return;
+    const g = gt; gt = null;
+    if (!g || !g.ok || g.max < 2 || g.max > 3 || performance.now() - g.t > 380) return;
+    setTimeout(() => {                                       // después de que el programa cierre su propio gesto
+      if (g.v) { Object.assign(API.view(), g.v); S.dirty = S.ovDirty = true; }
+      if (g.max === 2) { const b = fb && fb.querySelector('[data-a="undo"]'), n = S.undo.length, c = G.ED.busy; b ? b.click() : API.undo(); if (!c) API.toast(n ? "Deshacer" : "Nada que deshacer"); }
+      else if (G.ED.busy) API.toast("Termina la orden para rehacer");
+      else { const n = S.redo.length; API.redo(); API.toast(n ? "Rehacer" : "Nada que rehacer"); }
+    }, 0);
+  }
+  addEventListener("pointerdown", bajar, true); addEventListener("pointermove", mover, true); addEventListener("pointerup", subir, true); addEventListener("pointercancel", subir, true);
+
+  /* Rótulo bajo cada icono: ratón o lápiz encima, y con el dedo al tocar o al mantener pulsado (mantener no ejecuta la orden).
+     Mientras se ve, se retira el «title» para que no salga además el aviso del navegador. */
+  const rot = document.createElement("div"); rot.id = "gw-rot"; rot.hidden = true; rot.setAttribute("role", "tooltip"); document.body.append(rot);
+  let de = null, tit = "", tE = 0, tQ = 0, tL = 0, largo = null, visto = 0, fijo = false;
+  const may = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  function partir(t) {
+    let m = /^([A-Z][A-Z0-9]*)\s*(?:\(([^)]+)\))?\s*·\s*([^·]+?)(?:\s*·\s*(.+))?$/.exec(t);
+    if (m) { const [n, ...d] = m[3].split(/[,:]\s*/); return [may(n), [m[1], m[2], d.join(", "), m[4]].filter(Boolean).join(" · ")]; }
+    m = /^([^(:]+?)\s*(?:\(([^)]*)\))?(?::\s*(.+))?$/.exec(t);
+    return m && (m[2] || m[3]) ? [may(m[1]), [m[2], m[3]].filter(Boolean).join(" · ")] : [may(t), ""];
+  }
+  function suelta() { fijo = false; clearTimeout(tE); clearTimeout(tQ); clearTimeout(tL); if (de) { if (!de.title) de.title = tit; if (!rot.hidden) visto = performance.now(); } de = null; rot.hidden = true; }
+  function toma(b) { suelta(); de = b; tit = b.title; b.removeAttribute("title"); if (!b.hasAttribute("aria-label") && !b.textContent.trim()) b.setAttribute("aria-label", partir(tit)[0]); }
+  function ense() {
+    if (!de || !de.isConnected) return suelta();
+    const [n, d] = partir(tit); rot.textContent = n; if (d) { const s = document.createElement("small"); s.textContent = d; rot.append(s); }
+    rot.hidden = false; const r = de.getBoundingClientRect(), w = rot.offsetWidth, h = rot.offsetHeight;
+    rot.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + "px";
+    rot.style.top = (r.bottom + 6 + h > innerHeight - 4 ? r.top - h - 6 : r.bottom + 6) + "px";
+  }
+  const icono = (e) => { const b = e.target.closest && e.target.closest("button, select"); return b && (b === de || b.title) && !b.closest("#lyc-dd") ? b : null; };
+  addEventListener("pointerover", (e) => {
+    if (e.pointerType === "touch" || e.buttons) return;
+    const b = icono(e); if (b === de) return; if (!b) return suelta();
+    toma(b); tE = setTimeout(ense, performance.now() - visto < 500 ? 0 : 350);
+  }, true);
+  // El lápiz que se aleja de la pantalla solo avisa con «pointerout». Tras un toque, el rótulo espera a su tiempo.
+  addEventListener("pointerout", (e) => { if (de && !fijo && e.pointerType !== "touch" && !e.buttons && !de.contains(e.relatedTarget)) suelta(); }, true);
+  addEventListener("pointerdown", (e) => {
+    largo = null; const b = icono(e); if (!b) return suelta();
+    if (e.pointerType === "mouse") { clearTimeout(tE); rot.hidden = true; return; }
+    if (b !== de) toma(b); clearTimeout(tE);
+    tL = setTimeout(() => { largo = b; ense(); }, 450);
+  }, true);
+  addEventListener("pointerup", (e) => { if (e.pointerType === "mouse" || !de) return; clearTimeout(tL); if (!icono(e)) return suelta(); if (de.tagName === "SELECT") return suelta(); ense(); fijo = true; tQ = setTimeout(suelta, largo ? 2200 : 1300); }, true);
+  addEventListener("pointercancel", suelta, true); addEventListener("wheel", suelta, { capture: true, passive: true }); nav.addEventListener("scroll", suelta, { passive: true });
+  addEventListener("click", (e) => { if (largo && largo.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); } largo = null; }, true);
+  addEventListener("contextmenu", (e) => { if (largo && largo.contains(e.target)) e.preventDefault(); }, true);
+
   /* Sin conexión y versiones nuevas */
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     const av = document.createElement("div"); av.id = "gw-avi"; av.hidden = true; av.setAttribute("role", "status"); document.body.append(av);
